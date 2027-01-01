@@ -27,3 +27,12 @@ updates:
       prefix-development: chore
       include: scope
     open-pull-requests-limit: 5
+    # CI pins Laravel and Testbench from its matrix, so a widened range would pass
+    # without being tested. Add a new major by hand, together with a matrix row.
+    ignore:
+      - dependency-name: "illuminate/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: laravel/framework
+        update-types: ["version-update:semver-major"]
+      - dependency-name: orchestra/testbench
+        update-types: ["version-update:semver-major"]
