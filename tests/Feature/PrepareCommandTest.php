@@ -210,3 +210,62 @@ it('pins the name of broadcast events, and domain:move keeps it', function (): v
         ->and($moved)->toContain('namespace App\\Domain\\Posts\\Events;', "return 'App\\Events\\PostWasPublished';")
         ->and(Artisan::output())->not->toContain('still refers to App\Events\PostWasPublished');
 });
+
+it('registers a policy that Gate would no longer guess, and domain:move keeps it', function (): void {
+    file_put_contents($this->mapPath, json_encode([
+        'schema' => 2,
+        'domains' => [
+            ['name' => 'Posts', 'depends_on' => [], 'classes' => ['App\Policies\PostPolicy']],
+        ],
+        'shared' => [],
+        'unassigned' => [],
+    ]));
+
+    [$exitCode, $output] = prepareOutput(['domain' => 'Posts']);
+    $provider = (string) file_get_contents($this->project.'/app/Providers/AppServiceProvider.php');
+
+    Artisan::call('domain:plan', ['domain' => 'Posts', '--map' => $this->mapPath]);
+    $plan = Artisan::output();
+
+    Artisan::call('domain:move', ['domain' => 'Posts', '--map' => $this->mapPath, '--force' => true]);
+
+    expect($exitCode)->toBe(0)
+        ->and($output)->toContain('app/Providers/AppServiceProvider.php: register Gate::policy(Post::class, PostPolicy::class); in AppServiceProvider::boot()')
+        ->and($provider)->toBe(<<<'PHP'
+            <?php
+
+            namespace App\Providers;
+
+            use App\Models\Post;
+            use App\Policies\PostPolicy;
+            use Illuminate\Support\Facades\Gate;
+            use Illuminate\Support\ServiceProvider;
+
+            class AppServiceProvider extends ServiceProvider
+            {
+                public function boot(): void
+                {
+                    Gate::policy(Post::class, PostPolicy::class);
+                }
+            }
+
+            PHP)
+        ->and($plan)->not->toContain('Policy discovery')
+        ->and((string) file_get_contents($this->project.'/app/Providers/AppServiceProvider.php'))->toContain('use App\Domain\Posts\Policies\PostPolicy;', 'Gate::policy(Post::class, PostPolicy::class);');
+});
+
+it('lists a policy it cannot register by hand when there is no AppServiceProvider', function (): void {
+    unlink($this->project.'/app/Providers/AppServiceProvider.php');
+    file_put_contents($this->mapPath, json_encode([
+        'schema' => 2,
+        'domains' => [['name' => 'Posts', 'depends_on' => [], 'classes' => ['App\Policies\PostPolicy']]],
+        'shared' => [],
+        'unassigned' => [],
+    ]));
+
+    [$exitCode, $output] = prepareOutput(['domain' => 'Posts']);
+
+    expect($exitCode)->toBe(0)
+        ->and($output)->toContain('Needs a look by hand', 'app/Models/Post.php: register Gate::policy(Post::class, PostPolicy::class); in a service provider by hand', 'Nothing was changed.')
+        ->and($this->project.'/.domain-migrator/backups')->not->toBeDirectory();
+});

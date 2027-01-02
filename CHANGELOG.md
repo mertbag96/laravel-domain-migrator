@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `domain:prepare {Domain}` fixes breaking risks in place before `domain:move`, without moving anything. For now it links each moving model and its factory by class: the model gets `#[UseFactory(PostFactory::class)]` and the factory gets `protected $model = Post::class;`, with the imports they need in sorted order. It fixes exactly the items of the plan's "Model factories" risk, so the risk is gone from `domain:plan` afterwards. `--dry-run` lists the fixes without writing, and a real run writes a backup that `domain:rollback` restores (`--no-backup` skips it).
 - `domain:prepare` pins database notification types: a moving notification sent through the database channel gets a `databaseType()` that returns its current class name, so notifications already stored in `notifications.type` keep matching after the move. It fixes the plan's "Database notifications" risk.
 - `domain:prepare` pins broadcast names: a moving event that implements `ShouldBroadcast` or `ShouldBroadcastNow` gets a `broadcastAs()` that returns its current class name, so Echo listeners for that name keep receiving it after the move. It fixes the plan's "Broadcast event names" risk.
+- `domain:prepare` registers policies that Gate would no longer guess after the move, with `Gate::policy(Post::class, PostPolicy::class);` in `AppServiceProvider::boot()`. It works on every supported Laravel version (`#[UsePolicy]` needs Laravel 12.18) and fixes the plan's "Policy discovery" risk.
 
 ### Fixed
 
