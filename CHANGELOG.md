@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-02
+
+**`domain:move` rewrites grouped imports and docblock types** ([#24](https://github.com/mertbag96/laravel-domain-migrator/pull/24)), and a fix for `domain:move` on Windows and linked project paths, now covered by Windows CI ([#23](https://github.com/mertbag96/laravel-domain-migrator/pull/23)).
+
 ### Added
 
 - `domain:move` rewrites grouped imports. `use App\Models\{Post, User};` becomes `use App\Models\User;` plus a `use` line of its own for each moved class, keeping aliases, line breaks and `function`/`const` items. They are no longer listed under "Needs a look by hand".
@@ -207,7 +211,8 @@ First public release.
 - Coupling metrics per class (dependents, dependencies, instability) and a ranked list of hot spots.
 - Unparsable files are reported instead of aborting the analysis.
 
-[Unreleased]: https://github.com/mertbag96/laravel-domain-migrator/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/mertbag96/laravel-domain-migrator/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/mertbag96/laravel-domain-migrator/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/mertbag96/laravel-domain-migrator/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/mertbag96/laravel-domain-migrator/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/mertbag96/laravel-domain-migrator/compare/v0.4.4...v0.5.0
