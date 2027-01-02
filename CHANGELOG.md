@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- When the project path differed from its real form (a Windows short name such as `RUNNER~1`, a different letter case on Windows, or a symbolic link such as `/var` on macOS), file paths stayed absolute instead of relative to the project. `domain:move` then failed with `mkdir(): No such file or directory` while writing its backup. Paths are now compared both as given and in their real form, and without regard to case on Windows.
+
 ## [0.7.0] - 2026-11-01
 
 **`domain:move --verify`** ([#13](https://github.com/mertbag96/laravel-domain-migrator/pull/13)), Laravel Boost resources for AI coding agents ([#14](https://github.com/mertbag96/laravel-domain-migrator/pull/14)), and a Windows path fix ([#18](https://github.com/mertbag96/laravel-domain-migrator/pull/18)). Thanks [@mhmadahmd](https://github.com/mhmadahmd) for #13 and #18.
