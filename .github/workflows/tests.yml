@@ -11,12 +11,13 @@ concurrency:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 20 || 10 }}
 
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         php: ['8.3', '8.4', '8.5']
         laravel: ['12.*', '13.*']
         stability: [prefer-lowest, prefer-stable]
@@ -25,8 +26,25 @@ jobs:
             testbench: '10.*'
           - laravel: '13.*'
             testbench: '11.*'
+          # Windows: the oldest and the newest setup. Entries added by include are not
+          # extended by the rules above, so each one names its Testbench version.
+          - os: windows-latest
+            php: '8.3'
+            laravel: '12.*'
+            testbench: '10.*'
+            stability: prefer-lowest
+          - os: windows-latest
+            php: '8.5'
+            laravel: '13.*'
+            testbench: '11.*'
+            stability: prefer-stable
 
-    name: PHP ${{ matrix.php }} - Laravel ${{ matrix.laravel }} - ${{ matrix.stability }}
+    # The Ubuntu names are required status checks on main: keep them unchanged.
+    name: PHP ${{ matrix.php }} - Laravel ${{ matrix.laravel }} - ${{ matrix.stability }}${{ matrix.os == 'windows-latest' && ' - Windows' || '' }}
+
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - uses: actions/checkout@v7
@@ -34,6 +52,8 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
+          # Laravel needs fileinfo, which PHP on Windows does not enable by default.
+          extensions: fileinfo
           coverage: none
 
       - name: Install dependencies
