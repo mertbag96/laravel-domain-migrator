@@ -25,6 +25,9 @@ final class RewriteCollector extends NodeVisitorAbstract
     /** @var list<array{Name, string, bool}> Name node, imported class and whether it is part of a grouped import. */
     public array $useItems = [];
 
+    /** @var list<Stmt\GroupUse> */
+    public array $groups = [];
+
     public ?Stmt $lastImport = null;
 
     /** @var array<string, true> Lower-case short names of the classes declared in the file. */
@@ -52,6 +55,11 @@ final class RewriteCollector extends NodeVisitorAbstract
     {
         $this->lastImport = $node;
         $grouped = $node instanceof Stmt\GroupUse;
+
+        if ($node instanceof Stmt\GroupUse) {
+            $this->groups[] = $node;
+        }
+
         $prefix = $grouped ? $node->prefix->toString().'\\' : '';
 
         foreach ($node->uses as $use) {

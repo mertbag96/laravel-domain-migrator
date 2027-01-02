@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use MertBag\DomainMigrator\Migration\Rewriting\PhpRewriter;
+use PhpParser\Error;
+use PhpParser\ParserFactory;
 
 function rewriteCode(string $code, array $moves, array $known = [], ?string $newNamespace = null): string
 {
@@ -132,11 +134,59 @@ it('rewrites a qualified name that goes through an imported namespace', function
         ->and($result)->toContain('use App\Http\Controllers\Restaurant;');
 });
 
-it('reports a grouped import it cannot rewrite', function (): void {
-    $code = "<?php\n\nnamespace App;\n\nuse App\\Models\\{Order, User};\n";
+it('splits a grouped import that contains a moved class', function (): void {
+    $code = "<?php\n\nnamespace App;\n\nuse App\\Models\\{Order, User};\n\nreturn [Order::class, User::class];\n";
 
     $result = (new PhpRewriter)->rewrite($code, 'app/File.php', ['App\Models\Order' => 'App\Domain\Orders\Models\Order'], []);
 
-    expect($result->code)->toBe($code)
-        ->and($result->manual)->toHaveCount(1);
+    expect($result->code)->toBe("<?php\n\nnamespace App;\n\nuse App\\Models\\User;\nuse App\\Domain\\Orders\\Models\\Order;\n\nreturn [Order::class, User::class];\n")
+        ->and($result->manual)->toBe([]);
+});
+
+it('keeps the rest of a grouped import grouped, with its aliases and line breaks', function (string $code, string $expected): void {
+    $moves = ['App\Models\Order' => 'App\Domain\Orders\Models\Order', 'App\Models\Item' => 'App\Domain\Orders\Models\Item'];
+
+    $result = rewriteCode($code, $moves);
+
+    expect($result)->toBe($expected)
+        ->and(fn () => (new ParserFactory)->createForHostVersion()->parse($result))->not->toThrow(Error::class);
+})->with([
+    'one line' => [
+        "<?php\nuse App\\Models\\{Order as Purchase, User, Team as Group};\n",
+        "<?php\nuse App\\Models\\{User, Team as Group};\nuse App\\Domain\\Orders\\Models\\Order as Purchase;\n",
+    ],
+    'multi line' => [
+        "<?php\nuse App\\Models\\{\n    Order,\n    User,\n    Team,\n};\n",
+        "<?php\nuse App\\Models\\{\n    User,\n    Team,\n};\nuse App\\Domain\\Orders\\Models\\Order;\n",
+    ],
+    'every class moves' => [
+        "<?php\nuse App\\Models\\{Order, Item};\n",
+        "<?php\nuse App\\Domain\\Orders\\Models\\Order;\nuse App\\Domain\\Orders\\Models\\Item;\n",
+    ],
+    'nested names' => [
+        "<?php\nuse App\\{Models\\Order, Http\\Kernel};\n",
+        "<?php\nuse App\\Http\\Kernel;\nuse App\\Domain\\Orders\\Models\\Order;\n",
+    ],
+    'functions and constants in the group' => [
+        "<?php\nuse App\\{Models\\Order, function helper};\n",
+        "<?php\nuse function App\\helper;\nuse App\\Domain\\Orders\\Models\\Order;\n",
+    ],
+    'several functions left' => [
+        "<?php\nuse App\\{Models\\Order, function helper, const LIMIT};\n",
+        "<?php\nuse App\\{function helper, const LIMIT};\nuse App\\Domain\\Orders\\Models\\Order;\n",
+    ],
+    'inside a braced namespace' => [
+        "<?php\nnamespace App {\n    use App\\Models\\{Order, User};\n}\n",
+        "<?php\nnamespace App {\n    use App\\Models\\User;\n    use App\\Domain\\Orders\\Models\\Order;\n}\n",
+    ],
+    'windows line endings' => [
+        "<?php\r\nuse App\\Models\\{\r\n    Order,\r\n    User,\r\n    Team,\r\n};\r\n",
+        "<?php\r\nuse App\\Models\\{\r\n    User,\r\n    Team,\r\n};\r\nuse App\\Domain\\Orders\\Models\\Order;\r\n",
+    ],
+]);
+
+it('leaves a grouped import without moved classes untouched', function (): void {
+    $code = "<?php\nuse App\\Models\\{\n    User,\n    Team\n};\n";
+
+    expect(rewriteCode($code, ['App\Models\Order' => 'App\Domain\Orders\Models\Order']))->toBe($code);
 });

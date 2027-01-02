@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `domain:move` rewrites grouped imports. `use App\Models\{Post, User};` becomes `use App\Models\User;` plus a `use` line of its own for each moved class, keeping aliases, line breaks and `function`/`const` items. They are no longer listed under "Needs a look by hand".
+
 ### Fixed
 
 - When the project path differed from its real form (a Windows short name such as `RUNNER~1`, a different letter case on Windows, or a symbolic link such as `/var` on macOS), file paths stayed absolute instead of relative to the project. `domain:move` then failed with `mkdir(): No such file or directory` while writing its backup. Paths are now compared both as given and in their real form, and without regard to case on Windows.
