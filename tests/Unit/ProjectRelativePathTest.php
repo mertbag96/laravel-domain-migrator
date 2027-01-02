@@ -54,7 +54,7 @@ it('returns a relative path when the base path is not in its real form', functio
 });
 
 it('keeps paths outside the base path absolute', function (): void {
-    $base = realpath(sys_get_temp_dir()) ?: sys_get_temp_dir();
+    $base = str_replace('\\', '/', realpath(sys_get_temp_dir()) ?: sys_get_temp_dir());
 
     expect(ProjectRelativePath::toRelative('/somewhere/else/Post.php', $base))->toBe('/somewhere/else/Post.php')
         ->and(ProjectRelativePath::toRelative($base.'-sibling/Post.php', $base))->toBe($base.'-sibling/Post.php');
