@@ -20,6 +20,7 @@ use MertBag\DomainMigrator\Data\MigrationOptions;
 use MertBag\DomainMigrator\Data\MoveOptions;
 use MertBag\DomainMigrator\Migration\Prepare\Fixer;
 use MertBag\DomainMigrator\Migration\Prepare\Fixers\FactoryFixer;
+use MertBag\DomainMigrator\Migration\Prepare\Fixers\NotificationTypeFixer;
 use MertBag\DomainMigrator\Migration\Risks\BroadcastNameDetector;
 use MertBag\DomainMigrator\Migration\Risks\ConflictDetector;
 use MertBag\DomainMigrator\Migration\Risks\DatabaseNotificationDetector;
@@ -51,6 +52,7 @@ final class DomainMigratorServiceProvider extends PackageServiceProvider
     /** @var list<class-string<Fixer>> */
     private const array FIXERS = [
         FactoryFixer::class,
+        NotificationTypeFixer::class,
     ];
 
     public function configurePackage(Package $package): void

@@ -9,9 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `domain:prepare {Domain}` fixes breaking risks in place before `domain:move`, without moving anything. For now it links each moving model and its factory by class: the model gets `#[UseFactory(PostFactory::class)]` and the factory gets `protected $model = Post::class;`, with the imports they need in sorted order. It fixes exactly the items of the plan's "Model factories" risk, so the risk is gone from `domain:plan` afterwards. `--dry-run` lists the fixes without writing, and a real run writes a backup that `domain:rollback` restores (`--no-backup` skips it).
+- `domain:prepare` pins database notification types: a moving notification sent through the database channel gets a `databaseType()` that returns its current class name, so notifications already stored in `notifications.type` keep matching after the move. It fixes the plan's "Database notifications" risk.
 
 ### Fixed
 
+- `domain:move` rewrote class names in the strings returned by `databaseType()` and `broadcastAs()`, which undid the fix the plan suggests for database notifications and broadcast names. Strings inside those methods are now kept, and `domain:plan` and `--verify` no longer report them as references.
 - Two backups written in the same second for the same domain, such as a `domain:prepare` followed at once by a `domain:move`, shared one backup directory, so the second overwrote the first's manifest, and `domain:rollback` could not tell which was the latest. Each backup now gets its own id, with `-2`, `-3` and so on added when needed, and records its time to the microsecond.
 
 ## [0.8.0] - 2027-01-02

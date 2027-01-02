@@ -109,3 +109,30 @@ it('returns null for a class that is not in the code', function (): void {
     expect($editor->addAttribute("<?php\n\nclass Other {}\n", 'App\Models\Post', 'UseFactory(X::class)'))->toBeNull()
         ->and($editor->addMember("<?php\n\nclass Other {}\n", 'App\Models\Post', 'protected $x;'))->toBeNull();
 });
+
+it('appends a member after the last one, indenting each of its lines', function (): void {
+    $code = (new PhpClassEditor)->appendMember(<<<'PHP'
+        <?php
+
+        class PostPublished
+        {
+            use Queueable;
+
+            public function via(): array
+            {
+                return ['database'];
+            }
+        }
+        PHP, 'PostPublished', "public function databaseType(): string\n{\n    return 'x';\n}");
+
+    expect($code)->toEndWith(<<<'PHP'
+                return ['database'];
+            }
+
+            public function databaseType(): string
+            {
+                return 'x';
+            }
+        }
+        PHP);
+});

@@ -131,6 +131,39 @@ final readonly class PhpClassEditor
     }
 
     /**
+     * Adds a member, such as a method, as the last one of the class body, after a blank line.
+     * Each line of the member is indented like the other members.
+     *
+     * @throws Error When the code cannot be parsed.
+     */
+    public function appendMember(string $code, string $class, string $member): ?string
+    {
+        $node = $this->class($this->parse($code), $class);
+
+        if ($node === null) {
+            return null;
+        }
+
+        $last = $node->stmts === [] ? null : $node->stmts[count($node->stmts) - 1];
+
+        if ($last === null) {
+            return $this->addMember($code, $class, $member);
+        }
+
+        $first = $node->stmts[0];
+        $comments = $first->getComments();
+        $indent = $this->indentAt($code, $comments === [] ? $first->getStartFilePos() : $comments[0]->getStartFilePos()) ?? '    ';
+        $eol = $this->eol($code);
+        $lines = array_map(
+            fn (string $line): string => $line === '' ? '' : $indent.$line,
+            explode("\n", str_replace("\r\n", "\n", $member)),
+        );
+        $end = $last->getEndFilePos() + 1;
+
+        return substr($code, 0, $end).$eol.$eol.implode($eol, $lines).substr($code, $end);
+    }
+
+    /**
      * @return array<Node>
      *
      * @throws Error
