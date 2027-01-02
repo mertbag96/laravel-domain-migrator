@@ -290,3 +290,27 @@ it('keeps the names that databaseType() and broadcastAs() return', function (): 
     expect(substr_count($result, "return 'App\Notifications\OrderShipped';"))->toBe(2)
         ->and($result)->toContain("return 'App\Domain\Orders\Notifications\OrderShipped';");
 });
+
+it('keeps the aliases of a morph map', function (): void {
+    $code = <<<'PHP'
+    <?php
+
+    namespace App\Providers;
+
+    use App\Models\Post;
+    use Illuminate\Database\Eloquent\Relations\Relation;
+
+    class AppServiceProvider
+    {
+        public function boot(): void
+        {
+            Relation::morphMap(['App\Models\Post' => Post::class]);
+            $label = 'App\Models\Post';
+        }
+    }
+    PHP;
+
+    $result = rewriteCode($code, ['App\Models\Post' => 'App\Domain\Posts\Models\Post']);
+
+    expect($result)->toContain("use App\Domain\Posts\Models\Post;", "Relation::morphMap(['App\Models\Post' => Post::class]);", "\$label = 'App\Domain\Posts\Models\Post';");
+});

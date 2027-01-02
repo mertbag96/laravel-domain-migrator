@@ -185,8 +185,9 @@ final readonly class PhpClassEditor
         if ($only instanceof Stmt\Nop && count($only->getComments()) === 1 && trim($only->getComments()[0]->getText()) === '//') {
             $comment = $only->getComments()[0];
             $start = $comment->getStartFilePos();
+            $text = $this->indentLines($statement, $this->indentAt($code, $start) ?? '        ', $eol);
 
-            return substr($code, 0, $start).$statement.substr($code, $comment->getEndFilePos() + 1);
+            return substr($code, 0, $start).$text.substr($code, $comment->getEndFilePos() + 1);
         }
 
         if ($stmts === []) {
@@ -198,7 +199,7 @@ final readonly class PhpClassEditor
 
             $indent = ($this->indentAt($code, $function->getStartFilePos()) ?? '    ').'    ';
 
-            return substr($code, 0, $brace + 1).$eol.$indent.$statement.substr($code, $brace + 1);
+            return substr($code, 0, $brace + 1).$eol.$indent.$this->indentLines($statement, $indent, $eol).substr($code, $brace + 1);
         }
 
         $first = $stmts[0];
@@ -208,7 +209,15 @@ final readonly class PhpClassEditor
         $lastComments = $last->getComments();
         $end = ($last instanceof Stmt\Nop && $lastComments !== [] ? $lastComments[count($lastComments) - 1]->getEndFilePos() : $last->getEndFilePos()) + 1;
 
-        return substr($code, 0, $end).$eol.$indent.$statement.substr($code, $end);
+        return substr($code, 0, $end).$eol.$indent.$this->indentLines($statement, $indent, $eol).substr($code, $end);
+    }
+
+    /**
+     * Joins the lines of a multi-line statement, indenting every line after the first.
+     */
+    private function indentLines(string $statement, string $indent, string $eol): string
+    {
+        return implode($eol.$indent, explode("\n", str_replace("\r\n", "\n", $statement)));
     }
 
     /**

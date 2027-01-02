@@ -45,6 +45,9 @@ final class RewriteCollector extends NodeVisitorAbstract
     /** How many databaseType() or broadcastAs() methods the current node is inside. */
     private int $pinned = 0;
 
+    /** @var array<int, true> Morph map aliases, by object id. */
+    private array $pinnedStrings = [];
+
     public function enterNode(Node $node): null
     {
         foreach ($node->getComments() as $comment) {
@@ -59,12 +62,16 @@ final class RewriteCollector extends NodeVisitorAbstract
             $this->collectImports($node);
         } elseif ($node instanceof Stmt\ClassLike && $node->name !== null) {
             $this->declared[$node->name->toLowerString()] = true;
-        } elseif ($node instanceof Scalar\String_ && $this->pinned === 0) {
+        } elseif ($node instanceof Scalar\String_ && $this->pinned === 0 && ! isset($this->pinnedStrings[spl_object_id($node)])) {
             $this->strings[] = $node;
         }
 
         if (PinnedNames::isPinningMethod($node)) {
             $this->pinned++;
+        }
+
+        foreach (PinnedNames::morphMapKeys($node) as $key) {
+            $this->pinnedStrings[spl_object_id($key)] = true;
         }
 
         return null;
