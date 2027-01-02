@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MertBag\DomainMigrator\Migration\Rewriting;
 
+use MertBag\DomainMigrator\Migration\Scanning\PinnedNames;
 use PhpParser\Comment;
 use PhpParser\Node;
 use PhpParser\Node\Name;
@@ -41,6 +42,9 @@ final class RewriteCollector extends NodeVisitorAbstract
     /** @var array<int, Comment\Doc> Docblocks by their start offset. */
     public array $docblocks = [];
 
+    /** How many databaseType() or broadcastAs() methods the current node is inside. */
+    private int $pinned = 0;
+
     public function enterNode(Node $node): null
     {
         foreach ($node->getComments() as $comment) {
@@ -55,8 +59,21 @@ final class RewriteCollector extends NodeVisitorAbstract
             $this->collectImports($node);
         } elseif ($node instanceof Stmt\ClassLike && $node->name !== null) {
             $this->declared[$node->name->toLowerString()] = true;
-        } elseif ($node instanceof Scalar\String_) {
+        } elseif ($node instanceof Scalar\String_ && $this->pinned === 0) {
             $this->strings[] = $node;
+        }
+
+        if (PinnedNames::isPinningMethod($node)) {
+            $this->pinned++;
+        }
+
+        return null;
+    }
+
+    public function leaveNode(Node $node): null
+    {
+        if (PinnedNames::isPinningMethod($node)) {
+            $this->pinned--;
         }
 
         return null;

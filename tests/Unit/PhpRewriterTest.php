@@ -259,3 +259,34 @@ it('qualifies docblock names that resolved through the old namespace', function 
     expect(rewriteCode($code, ['App\Models\Order' => 'App\Domain\Orders\Models\Order', 'App\Models\User' => 'App\Domain\Orders\Models\User'], $known, 'App\Domain\Orders\Models'))
         ->toContain('/** @return Order|\App\Models\Team|int */');
 });
+
+it('keeps the names that databaseType() and broadcastAs() return', function (): void {
+    $code = <<<'PHP'
+    <?php
+
+    namespace App\Notifications;
+
+    class OrderShipped
+    {
+        public function databaseType(object $notifiable): string
+        {
+            return 'App\Notifications\OrderShipped';
+        }
+
+        public function broadcastAs(): string
+        {
+            return 'App\Notifications\OrderShipped';
+        }
+
+        public function label(): string
+        {
+            return 'App\Notifications\OrderShipped';
+        }
+    }
+    PHP;
+
+    $result = rewriteCode($code, ['App\Notifications\OrderShipped' => 'App\Domain\Orders\Notifications\OrderShipped'], [], 'App\Domain\Orders\Notifications');
+
+    expect(substr_count($result, "return 'App\Notifications\OrderShipped';"))->toBe(2)
+        ->and($result)->toContain("return 'App\Domain\Orders\Notifications\OrderShipped';");
+});

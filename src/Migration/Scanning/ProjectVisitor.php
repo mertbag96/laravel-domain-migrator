@@ -41,6 +41,9 @@ final class ProjectVisitor extends NodeVisitorAbstract
     /** @var ?list<string> */
     private ?array $morphMap = null;
 
+    /** How many databaseType() or broadcastAs() methods the current node is inside. */
+    private int $pinned = 0;
+
     /**
      * @param  array<string, true>  $moved  The moved class names, as keys.
      */
@@ -52,13 +55,17 @@ final class ProjectVisitor extends NodeVisitorAbstract
 
     public function enterNode(Node $node): null
     {
+        if (PinnedNames::isPinningMethod($node)) {
+            $this->pinned++;
+        }
+
         if ($node instanceof Stmt\Use_ || $node instanceof Stmt\GroupUse) {
             $this->collectImports($node);
         } elseif ($node instanceof Stmt\ClassLike && $node->namespacedName !== null) {
             $this->enterClassLike($node);
         } elseif ($node instanceof Name\FullyQualified) {
             $this->reference($node->toString(), $node->getStartLine(), ReferenceKind::Code);
-        } elseif ($node instanceof Scalar\String_) {
+        } elseif ($node instanceof Scalar\String_ && $this->pinned === 0) {
             foreach ($this->matcher->match($node->value) as $class) {
                 $this->reference($class, $node->getStartLine(), ReferenceKind::String);
             }
@@ -77,6 +84,10 @@ final class ProjectVisitor extends NodeVisitorAbstract
 
     public function leaveNode(Node $node): null
     {
+        if (PinnedNames::isPinningMethod($node)) {
+            $this->pinned--;
+        }
+
         if ($node instanceof Stmt\ClassLike && $node->namespacedName !== null) {
             array_pop($this->stack);
         } elseif ($node instanceof Stmt\ClassMethod && $this->stack !== []) {

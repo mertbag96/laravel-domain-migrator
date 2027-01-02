@@ -4,39 +4,29 @@ declare(strict_types=1);
 
 namespace MertBag\DomainMigrator\Migration\Risks;
 
+use MertBag\DomainMigrator\Data\ClassMove;
 use MertBag\DomainMigrator\Data\MigrationRisk;
 use MertBag\DomainMigrator\Data\PlanContext;
 use MertBag\DomainMigrator\Data\RiskItem;
 use MertBag\DomainMigrator\Enums\RiskLevel;
 use MertBag\DomainMigrator\Enums\RiskType;
+use MertBag\DomainMigrator\Migration\Laravel\DatabaseNotifications;
 
 /**
  * Notifications sent through the database channel store their class name in notifications.type.
  */
 final readonly class DatabaseNotificationDetector implements RiskDetector
 {
-    private const array DATABASE_CHANNELS = ['database', 'Illuminate\\Notifications\\Channels\\DatabaseChannel'];
+    public function __construct(
+        private DatabaseNotifications $notifications,
+    ) {}
 
     public function detect(PlanContext $context): array
     {
-        $items = [];
-
-        foreach ($context->moves as $move) {
-            $declarers = $context->project->declarers($move->class);
-            $channels = array_merge([], ...array_map(fn ($facts): array => $facts->channels, $declarers));
-
-            if (array_intersect($channels, self::DATABASE_CHANNELS) === []) {
-                continue;
-            }
-
-            foreach ($declarers as $facts) {
-                if ($facts->declares('databaseType')) {
-                    continue 2;
-                }
-            }
-
-            $items[] = new RiskItem($move->class, 'is sent through the database channel', $move->file);
-        }
+        $items = array_map(
+            fn (ClassMove $move): RiskItem => new RiskItem($move->class, 'is sent through the database channel', $move->file),
+            $this->notifications->unpinned($context),
+        );
 
         if ($items === []) {
             return [];
