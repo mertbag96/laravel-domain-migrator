@@ -52,6 +52,8 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
+          # Laravel needs fileinfo, which PHP on Windows does not enable by default.
+          extensions: fileinfo
           coverage: none
 
       - name: Install dependencies
