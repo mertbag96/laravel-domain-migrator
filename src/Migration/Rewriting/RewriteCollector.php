@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MertBag\DomainMigrator\Migration\Rewriting;
 
+use PhpParser\Comment;
 use PhpParser\Node;
 use PhpParser\Node\Name;
 use PhpParser\Node\Scalar;
@@ -11,7 +12,8 @@ use PhpParser\Node\Stmt;
 use PhpParser\NodeVisitorAbstract;
 
 /**
- * Collects what a rewrite needs from the unresolved syntax tree: the namespace, the imports and the strings.
+ * Collects what a rewrite needs from the unresolved syntax tree: the namespace, the imports, the strings
+ * and the docblocks.
  *
  * @internal
  */
@@ -36,8 +38,17 @@ final class RewriteCollector extends NodeVisitorAbstract
     /** @var list<Scalar\String_> */
     public array $strings = [];
 
+    /** @var array<int, Comment\Doc> Docblocks by their start offset. */
+    public array $docblocks = [];
+
     public function enterNode(Node $node): null
     {
+        foreach ($node->getComments() as $comment) {
+            if ($comment instanceof Comment\Doc) {
+                $this->docblocks[$comment->getStartFilePos()] = $comment;
+            }
+        }
+
         if ($node instanceof Stmt\Namespace_) {
             $this->namespace ??= $node;
         } elseif ($node instanceof Stmt\Use_ || $node instanceof Stmt\GroupUse) {

@@ -6,6 +6,7 @@ namespace MertBag\DomainMigrator\Migration\Rewriting;
 
 use MertBag\DomainMigrator\Data\RewrittenFile;
 use MertBag\DomainMigrator\Migration\Scanning\ClassNameMatcher;
+use MertBag\DomainMigrator\Migration\Scanning\DocblockNames;
 use PhpParser\Error;
 use PhpParser\Node\Stmt;
 use PhpParser\NodeTraverser;
@@ -21,7 +22,9 @@ use PhpParser\ParserFactory;
  * class or the file moved away from it. A grouped import that contains a moved class is split: the
  * classes that stay keep their group, and each moved class gets an import of its own.
  *
- * Class names in comments are not rewritten.
+ * Class names in the types of @var, @param, @return and @see docblock tags are rewritten too. A name that
+ * would no longer resolve is written fully qualified, so docblocks never add imports. Other comments and
+ * other tags are left as they are.
  */
 final readonly class PhpRewriter
 {
@@ -79,6 +82,17 @@ final readonly class PhpRewriter
             }
         }
 
+        foreach ($collector->docblocks as $docblock) {
+            foreach (DocblockNames::in($docblock->getText()) as [$offset, $name]) {
+                $replacement = $this->docblockName($name, $moves, $known, $collector->imports, $oldNamespace, $newNamespace);
+
+                if ($replacement !== null) {
+                    $start = $docblock->getStartFilePos() + $offset;
+                    $edits[] = [$start, $start + strlen($name), $replacement];
+                }
+            }
+        }
+
         $eol = str_contains($code, "\r\n") ? "\r\n" : "\n";
         $imports = array_values(array_unique($visitor->imports));
         sort($imports);
@@ -88,6 +102,42 @@ final readonly class PhpRewriter
         }
 
         return new RewrittenFile($this->apply($code, array_filter($edits)), array_values(array_unique($manual)));
+    }
+
+    /**
+     * The new text for a class name in a docblock, or null when it still resolves to the right class.
+     * Mirrors how PHP resolves the name: fully qualified, through an import, or through the namespace.
+     *
+     * @param  array<string, string>  $moves
+     * @param  array<string, true>  $known
+     * @param  array<string, string>  $imports  Lower-case alias => imported class.
+     */
+    private function docblockName(string $name, array $moves, array $known, array $imports, string $oldNamespace, string $newNamespace): ?string
+    {
+        if (str_starts_with($name, '\\')) {
+            $class = substr($name, 1);
+
+            return isset($moves[$class]) ? '\\'.$moves[$class] : null;
+        }
+
+        $parts = explode('\\', $name);
+        $alias = strtolower($parts[0]);
+
+        if (isset($imports[$alias])) {
+            // A single name is an import, which is rewritten with its use statement.
+            $class = $imports[$alias].substr($name, strlen($parts[0]));
+
+            return count($parts) > 1 && isset($moves[$class]) ? '\\'.$moves[$class] : null;
+        }
+
+        $class = ($oldNamespace === '' ? '' : $oldNamespace.'\\').$name;
+        $target = $moves[$class] ?? $class;
+
+        if ($target === $class && ($oldNamespace === $newNamespace || ! isset($known[$class]))) {
+            return null;
+        }
+
+        return ($newNamespace === '' ? '' : $newNamespace.'\\').$name === $target ? null : '\\'.$target;
     }
 
     /**

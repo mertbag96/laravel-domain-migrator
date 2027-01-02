@@ -190,3 +190,72 @@ it('leaves a grouped import without moved classes untouched', function (): void 
 
     expect(rewriteCode($code, ['App\Models\Order' => 'App\Domain\Orders\Models\Order']))->toBe($code);
 });
+
+it('rewrites class names in docblock types', function (): void {
+    $code = <<<'PHP'
+    <?php
+
+    namespace App\Http;
+
+    use App\Models\Order;
+    use App\Models;
+
+    final class Thing
+    {
+        /** @var \App\Models\Order|null */
+        private $order;
+
+        /**
+         * Finds an Order, see \App\Models\Order in the description.
+         *
+         * @param  Order  $order  The Order to check
+         * @param  Models\Order  $other
+         * @return array<int, \App\Models\Order>
+         *
+         * @see \App\Models\Order::ship()
+         * @throws \App\Models\Order
+         */
+        public function run($order, $other): array
+        {
+            /** @var \App\Models\Order $found */
+            $found = $order;
+
+            return [$found];
+        }
+    }
+    PHP;
+
+    $result = rewriteCode($code, ['App\Models\Order' => 'App\Domain\Orders\Models\Order']);
+
+    expect($result)->toContain('/** @var \App\Domain\Orders\Models\Order|null */')
+        ->and($result)->toContain('@param  Order  $order  The Order to check')
+        ->and($result)->toContain('@param  \App\Domain\Orders\Models\Order  $other')
+        ->and($result)->toContain('@return array<int, \App\Domain\Orders\Models\Order>')
+        ->and($result)->toContain('@see \App\Domain\Orders\Models\Order::ship()')
+        ->and($result)->toContain('/** @var \App\Domain\Orders\Models\Order $found */')
+        ->and($result)->toContain('Finds an Order, see \App\Models\Order in the description.')
+        ->and($result)->toContain('@throws \App\Models\Order');
+});
+
+it('qualifies docblock names that resolved through the old namespace', function (): void {
+    $code = <<<'PHP'
+    <?php
+
+    namespace App\Models;
+
+    final class User
+    {
+        /** @return Order|Team|int */
+        public function latest() {}
+    }
+    PHP;
+
+    $known = ['App\Models\Order', 'App\Models\Team', 'App\Models\User'];
+
+    expect(rewriteCode($code, ['App\Models\Order' => 'App\Domain\Orders\Models\Order'], $known))
+        ->toContain('/** @return \App\Domain\Orders\Models\Order|Team|int */');
+
+    // The file moves: Order moves with it, Team stays behind.
+    expect(rewriteCode($code, ['App\Models\Order' => 'App\Domain\Orders\Models\Order', 'App\Models\User' => 'App\Domain\Orders\Models\User'], $known, 'App\Domain\Orders\Models'))
+        ->toContain('/** @return Order|\App\Models\Team|int */');
+});

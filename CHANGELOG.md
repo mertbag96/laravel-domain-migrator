@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `domain:move` rewrites grouped imports. `use App\Models\{Post, User};` becomes `use App\Models\User;` plus a `use` line of its own for each moved class, keeping aliases, line breaks and `function`/`const` items. They are no longer listed under "Needs a look by hand".
+- `domain:move` rewrites class names in the types of `@var`, `@param`, `@return` and `@see` docblock tags (and their `@phpstan-` and `@psalm-` forms). A name that would no longer resolve is written fully qualified. Descriptions, ordinary comments and other tags are left as they are.
+
+### Changed
+
+- `domain:plan` and `domain:move --verify` also find references in those docblock tags. They appear in the plan JSON with the new reference kind `docblock`, count towards `summary.referencing_files`, and files that mention a moved class only in a docblock are now updated by the move.
 
 ### Fixed
 
