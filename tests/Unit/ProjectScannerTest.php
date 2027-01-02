@@ -119,3 +119,11 @@ it('finds class names in docblock types', function (): void {
     expect($lines)->toContain('app/Support/Feed.php:12', 'app/Support/Feed.php:13')
         ->and($lines)->not->toContain('app/Support/Feed.php:10');
 });
+
+it('does not report the names that databaseType() and broadcastAs() return', function (): void {
+    $notification = "<?php\n\nnamespace App\\Notifications;\n\nclass PostPublished\n{\n    public function databaseType(object \$notifiable): string\n    {\n        return 'App\\Notifications\\PostPublished';\n    }\n\n    public function label(): string\n    {\n        return 'App\\Notifications\\PostPublished';\n    }\n}\n";
+    $directory = blogCopy(['app/Notifications/PostPublished.php' => $notification]);
+
+    expect(referenceLines(scanBlog(['App\Notifications\PostPublished'], $directory), ReferenceKind::String))
+        ->toBe(['app/Notifications/PostPublished.php:14']);
+});
