@@ -4,39 +4,29 @@ declare(strict_types=1);
 
 namespace MertBag\DomainMigrator\Migration\Risks;
 
+use MertBag\DomainMigrator\Data\ClassMove;
 use MertBag\DomainMigrator\Data\MigrationRisk;
 use MertBag\DomainMigrator\Data\PlanContext;
 use MertBag\DomainMigrator\Data\RiskItem;
 use MertBag\DomainMigrator\Enums\RiskLevel;
 use MertBag\DomainMigrator\Enums\RiskType;
+use MertBag\DomainMigrator\Migration\Laravel\BroadcastEvents;
 
 /**
  * Broadcast events are named after their class unless they define broadcastAs().
  */
 final readonly class BroadcastNameDetector implements RiskDetector
 {
-    private const array BROADCAST_INTERFACES = [
-        'Illuminate\\Contracts\\Broadcasting\\ShouldBroadcast',
-        'Illuminate\\Contracts\\Broadcasting\\ShouldBroadcastNow',
-    ];
+    public function __construct(
+        private BroadcastEvents $events,
+    ) {}
 
     public function detect(PlanContext $context): array
     {
-        $items = [];
-
-        foreach ($context->moves as $move) {
-            if (array_intersect($context->project->interfacesOf($move->class), self::BROADCAST_INTERFACES) === []) {
-                continue;
-            }
-
-            foreach ($context->project->declarers($move->class) as $facts) {
-                if ($facts->declares('broadcastAs')) {
-                    continue 2;
-                }
-            }
-
-            $items[] = new RiskItem($move->class, "is broadcast as {$move->class}", $move->file);
-        }
+        $items = array_map(
+            fn (ClassMove $move): RiskItem => new RiskItem($move->class, "is broadcast as {$move->class}", $move->file),
+            $this->events->unpinned($context),
+        );
 
         if ($items === []) {
             return [];
