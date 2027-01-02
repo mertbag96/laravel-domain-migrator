@@ -93,3 +93,29 @@ it('skips files that cannot be parsed and directories that do not exist', functi
 
     expect(array_map(fn ($file): string => $file->file, $scan->skippedFiles))->toBe(['routes/broken.php']);
 });
+
+it('finds class names in docblock types', function (): void {
+    $directory = blogCopy(['app/Support/Feed.php' => <<<'PHP'
+        <?php
+
+        namespace App\Support;
+
+        use App\Models;
+
+        final class Feed
+        {
+            /**
+             * A Post feed.
+             *
+             * @param  list<Models\Post>  $posts
+             * @return \App\Models\Post|null
+             */
+            public function first(array $posts) {}
+        }
+        PHP]);
+
+    $lines = referenceLines(scanBlog(['App\Models\Post'], $directory), ReferenceKind::Docblock);
+
+    expect($lines)->toContain('app/Support/Feed.php:12', 'app/Support/Feed.php:13')
+        ->and($lines)->not->toContain('app/Support/Feed.php:10');
+});

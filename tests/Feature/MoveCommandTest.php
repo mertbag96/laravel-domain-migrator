@@ -123,6 +123,47 @@ it('verifies a finished move', function (): void {
     expect($exitCode)->toBe(0)->and($output)->toContain('Verified:')->not->toContain('Done.');
 });
 
+it('rewrites grouped imports and docblocks, including files that only mention a class in a docblock', function (): void {
+    mkdir($this->project.'/app/Support');
+    file_put_contents($this->project.'/app/Support/Feed.php', <<<'PHP'
+        <?php
+
+        namespace App\Support;
+
+        use App\Models\{Post, User};
+
+        final class Feed
+        {
+            /** @return list<\App\Models\Comment> */
+            public function comments(Post $post, User $user): array
+            {
+                return [];
+            }
+        }
+        PHP);
+    file_put_contents($this->project.'/app/Support/Digest.php', <<<'PHP'
+        <?php
+
+        namespace App\Support;
+
+        final class Digest
+        {
+            /** @var array<int, \App\Models\Post> */
+            public array $posts = [];
+        }
+        PHP);
+
+    [$exitCode, $output] = moveOutput(['domain' => 'Posts', '--force' => true, '--verify' => true]);
+
+    expect($exitCode)->toBe(0)
+        ->and($output)->toContain('Verified:')
+        ->and((string) file_get_contents($this->project.'/app/Support/Feed.php'))
+        ->toContain("use App\\Models\\User;\nuse App\\Domain\\Posts\\Models\\Post;")
+        ->toContain('/** @return list<\\App\\Domain\\Posts\\Models\\Comment> */')
+        ->and((string) file_get_contents($this->project.'/app/Support/Digest.php'))
+        ->toContain('/** @var array<int, \\App\\Domain\\Posts\\Models\\Post> */');
+});
+
 it('does not verify on a dry run', function (): void {
     [$exitCode, $output] = moveOutput(['domain' => 'Posts', '--force' => true, '--dry-run' => true, '--verify' => true]);
 

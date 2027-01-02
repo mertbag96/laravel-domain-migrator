@@ -215,13 +215,13 @@ The examples below are trimmed output from the `tests/Fixtures/blog` app. Arrays
 | `namespace` | Target namespace of the domain (`domain.namespace` config + domain name) |
 | `moves` | Each class that moves: current and target class name and file |
 | `in_place` | Domain classes that already live in the target namespace |
-| `summary.referencing_files` | Files outside the move that refer to a moving class |
+| `summary.referencing_files` | Files that refer to a moving class in code or in a docblock type, which the move updates |
 | `risks[].type` | `conflict`, `morph_type`, `queued_payload`, `database_notification`, `broadcast_name`, `factory`, `policy`, `discovery` or `string_reference` |
 | `risks[].level` | `blocker` (`domain:move` refuses to run), `breaking` (`domain:move` needs `--force`, and something breaks at runtime until handled) or `review` (check after the move) |
 | `risks[].message` / `fix` | What breaks, and how to fix it, written for this app's classes |
 | `risks[].items[]` | Affected class, a short `detail`, and `file` / `line` (either may be `null`) |
 | `references` | Every reference to a moving class, in the configured `domain.reference_paths` |
-| `references[].kind` | `code` (a PHP reference: import, type, `new`, `::class`, ...) or `string` (a class name in a string, Blade view, or JSON/YAML file) |
+| `references[].kind` | `code` (a PHP reference: import, type, `new`, `::class`, ...), `docblock` (a class name in the type of a `@var`, `@param`, `@return` or `@see` tag, including their `@phpstan-` and `@psalm-` forms) or `string` (a class name in a string, Blade view, or JSON/YAML file) |
 
 ## Kinds
 

@@ -35,7 +35,7 @@ final readonly class MigrationPlan
     }
 
     /**
-     * Files with a code reference to a moved class, which the move updates.
+     * Files with a code or docblock reference to a moved class, which the move updates.
      *
      * @return list<string>
      */
@@ -44,7 +44,7 @@ final readonly class MigrationPlan
         $files = [];
 
         foreach ($this->references as $reference) {
-            if ($reference->kind === ReferenceKind::Code) {
+            if ($reference->kind === ReferenceKind::Code || $reference->kind === ReferenceKind::Docblock) {
                 $files[$reference->file] = true;
             }
         }

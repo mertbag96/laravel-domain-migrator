@@ -61,10 +61,12 @@ final readonly class ProjectScanner
                 continue;
             }
 
+            $resolver = new NameResolver;
+            $docblocks = new DocblockVisitor($relativePath, $movedIndex, $resolver->getNameContext());
             $visitor = new ProjectVisitor($relativePath, $movedIndex, $matcher);
-            (new NodeTraverser($visitor))->traverse((new NodeTraverser(new NameResolver))->traverse($statements));
+            (new NodeTraverser($visitor))->traverse((new NodeTraverser($resolver, $docblocks))->traverse($statements));
 
-            array_push($references, ...$visitor->references());
+            array_push($references, ...$visitor->references(), ...$docblocks->references());
 
             foreach ($visitor->facts() as $classFacts) {
                 $facts[$classFacts->name] ??= $classFacts;
