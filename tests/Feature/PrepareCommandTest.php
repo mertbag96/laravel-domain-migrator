@@ -47,7 +47,7 @@ it('lists the factory fixes on a dry run without changing anything', function ()
 
     expect($exitCode)->toBe(0)
         ->and($output)->toContain(
-            'Posts: 3 fixes would be made',
+            'Posts: 4 fixes would be made',
             'app/Models/Post.php: add #[UseFactory(PostFactory::class)] to Post',
             'database/factories/PostFactory.php: add protected $model = Post::class; to PostFactory',
             'Dry run: nothing was changed.',
@@ -64,7 +64,7 @@ it('links the model and its factory by class and writes a backup', function (): 
     $factory = (string) file_get_contents($this->project.'/database/factories/PostFactory.php');
 
     expect($exitCode)->toBe(0)
-        ->and($output)->toContain('Posts: 3 fixes made', 'Rollback: php artisan domain:rollback')
+        ->and($output)->toContain('Posts: 4 fixes made', 'Rollback: php artisan domain:rollback')
         ->and($model)->toContain(
             "use Database\\Factories\\PostFactory;\nuse Illuminate\\Database\\Eloquent\\Attributes\\UseFactory;\nuse Illuminate\\Database\\Eloquent\\Factories\\HasFactory;",
             "#[UseFactory(PostFactory::class)]\nclass Post extends Model",
@@ -144,7 +144,7 @@ it('only links the side that is missing', function (): void {
     [$exitCode, $output] = prepareOutput(['domain' => 'Posts', '--dry-run' => true]);
 
     expect($exitCode)->toBe(0)
-        ->and($output)->toContain('Posts: 2 fixes would be made', 'add #[UseFactory(PostFactory::class)] to Post')
+        ->and($output)->toContain('Posts: 3 fixes would be made', 'add #[UseFactory(PostFactory::class)] to Post')
         ->and($output)->not->toContain('protected $model');
 });
 
@@ -181,4 +181,32 @@ it('pins the type of database notifications, and domain:move keeps it', function
         ->and($plan)->not->toContain('PostPublished.php:')
         ->and($moved)->toContain('namespace App\\Domain\\Posts\\Notifications;', "return 'App\\Notifications\\PostPublished';")
         ->and(Artisan::output())->not->toContain('still refers to App\Notifications\PostPublished');
+});
+
+it('pins the name of broadcast events, and domain:move keeps it', function (): void {
+    [$exitCode, $output] = prepareOutput(['domain' => 'Posts']);
+
+    $event = (string) file_get_contents($this->project.'/app/Events/PostWasPublished.php');
+
+    Artisan::call('domain:plan', ['domain' => 'Posts', '--map' => $this->mapPath]);
+    $plan = Artisan::output();
+
+    Artisan::call('domain:move', ['domain' => 'Posts', '--map' => $this->mapPath, '--force' => true, '--verify' => true]);
+    $moved = (string) file_get_contents($this->project.'/app/Domain/Posts/Events/PostWasPublished.php');
+
+    expect($exitCode)->toBe(0)
+        ->and($output)->toContain("app/Events/PostWasPublished.php: add broadcastAs() returning 'App\\Events\\PostWasPublished' to PostWasPublished")
+        ->and($event)->toContain(<<<'PHP'
+                return [new PrivateChannel('posts')];
+            }
+
+            public function broadcastAs(): string
+            {
+                return 'App\Events\PostWasPublished';
+            }
+        }
+        PHP)
+        ->and($plan)->not->toContain('Broadcast event names')
+        ->and($moved)->toContain('namespace App\\Domain\\Posts\\Events;', "return 'App\\Events\\PostWasPublished';")
+        ->and(Artisan::output())->not->toContain('still refers to App\Events\PostWasPublished');
 });
