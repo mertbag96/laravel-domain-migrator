@@ -14,7 +14,7 @@ composer require --dev mertbag96/laravel-domain-migrator:^0.8.0
 php artisan domain:analyze --format=html
 ```
 
-> **Status:** pre-1.0. **Analyze**, **boundaries**, and **`domain:plan`** are the stable core today. **`domain:move`** (since 0.5.0) is an **early** executor: run **`domain:plan`**, then **`domain:move --dry-run`**, work on a branch, move with **`--verify`** to check the result, and handle breaking risks yourself — the tool does not fix morph maps, queues, or similar runtime breaks. Each move writes a **backup** under `.domain-migrator/backups/`; use **`domain:rollback`** to restore file contents (still run tests and `composer dump-autoload` after). The API may still change between minor versions.
+> **Status:** pre-1.0. **Analyze**, **boundaries**, and **`domain:plan`** are the stable core today. **`domain:move`** (since 0.5.0) is an **early** executor: run **`domain:plan`**, then **`domain:move --dry-run`**, work on a branch, move with **`--verify`** to check the result, and handle breaking risks yourself — **`domain:prepare`** fixes model factories before the move, but the tool does not fix morph maps, queues, or similar runtime breaks yet. Each move writes a **backup** under `.domain-migrator/backups/`; use **`domain:rollback`** to restore file contents (still run tests and `composer dump-autoload` after). The API may still change between minor versions.
 
 ![HTML report for Snipe-IT: app title, domain graph, and move risks for the Assets domain](https://raw.githubusercontent.com/mertbag96/laravel-domain-migrator/main/art/html-report.png)
 
@@ -39,7 +39,7 @@ The package works in three phases:
 
 1. **Analyze** (read-only, available now) — parses your app, builds a weighted dependency graph of models, relationships, controllers, jobs, events and services, suggests candidate domains and a shared kernel, ranks **where to start** (move readiness in the console, JSON and HTML reports), and highlights coupling hot spots.
 2. **Enforce** (available now) — fails CI when a class starts depending on a domain its own domain is not allowed to use, with a baseline for existing violations. Run it as `domain:check`, as a PHPStan rule or as a Pest arch preset; all three read the same domain map.
-3. **Migrate** (planning available now) — `domain:plan` shows where each class of a domain would move in `app/Domain/{Name}`, which files refer to them, and what the move would break: polymorphic types, queued payloads, database notifications, broadcast names, factory, policy and listener discovery, and class names in strings. `domain:move` performs the move: it moves the files, rewrites their namespaces and updates every reference.
+3. **Migrate** (planning available now) — `domain:plan` shows where each class of a domain would move in `app/Domain/{Name}`, which files refer to them, and what the move would break: polymorphic types, queued payloads, database notifications, broadcast names, factory, policy and listener discovery, and class names in strings. `domain:prepare` fixes some of those risks in place before the move (model factories for now), and `domain:move` performs the move: it moves the files, rewrites their namespaces and updates every reference.
 
 It does not try to "do DDD for you". Modeling the business is still your job; this package removes the mechanical work and the risk around it.
 
@@ -297,6 +297,19 @@ References are searched in `app`, `bootstrap`, `config`, `database`, `routes`, `
 php artisan domain:plan Posts --format=json > plan.json
 ```
 
+### Prepare a domain
+
+`domain:prepare` fixes, in place, the breaking risks it knows how to fix, so they are handled before the move. Nothing moves: it only edits files where they are.
+
+```bash
+php artisan domain:prepare Posts --dry-run   # list the fixes, write nothing
+php artisan domain:prepare Posts             # make them
+```
+
+It fixes **model factories**: a moving model that uses `HasFactory` gets `#[UseFactory(PostFactory::class)]`, and its factory gets `protected $model = Post::class;`, each with the imports it needs, added in the order Pint expects. A model that already has `#[UseFactory]` or `newFactory()`, or a factory that already has `$model` or `#[UseModel]`, is left as it is. These are exactly the items of the plan's "Model factories" risk, so it disappears from `domain:plan` afterwards. `domain:move` then rewrites the factory's new import to the model's new namespace. A fix that cannot be made safely is listed under "Needs a look by hand".
+
+Like a move, a real run writes a **backup** first, which `domain:rollback` restores; `--no-backup` or `'move.backup' => false` skips it. Run it on a branch, review the diff and run your tests, then plan again. The other breaking risks are still yours to handle.
+
 ### Move a domain
 
 `domain:move` performs what `domain:plan` shows:
@@ -316,12 +329,12 @@ It moves each class file to its planned path, rewrites the `namespace` line, upd
 > 1. Run **`domain:plan {Domain}`** and fix **blockers**.
 > 2. Run **`domain:move {Domain} --dry-run`** and read every path — suggested domains can include classes that belong elsewhere (for example a global `Handler` grouped into a feature domain). Edit **`domain-map.json`** or use hints until the dry run looks right.
 > 3. Work on a **git branch**. A **backup** is written by default; undo with **`domain:rollback`** if needed (add **`.domain-migrator/`** to `.gitignore`).
-> 4. Treat **`domain:plan` breaking risks** as still yours: morph types, queued payloads, notifications, discovery, and the rest are **not** auto-fixed. Use **`--force`** only when you know how you will handle them before deploy.
+> 4. Run **`domain:prepare {Domain}`** to fix model factories. Treat the other **`domain:plan` breaking risks** as still yours: morph types, queued payloads, notifications, discovery, and the rest are **not** auto-fixed. Use **`--force`** only when you know how you will handle them before deploy.
 
 Not rewritten: class names in ordinary comments and descriptions, and in other docblock tags such as `@throws`, `@property` and `@method`. Search for the old names after the move.
 
 ```bash
-php artisan domain:rollback --list          # backups from domain:move
+php artisan domain:rollback --list          # backups from domain:move and domain:prepare
 php artisan domain:rollback                 # restore the latest backup
 php artisan domain:rollback 2026-10-29T120000-posts
 php artisan domain:rollback --dry-run       # preview a restore

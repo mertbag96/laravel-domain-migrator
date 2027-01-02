@@ -61,3 +61,9 @@ arch('risk detectors are final and implement the detector contract')
     ->classes()
     ->toBeFinal()
     ->toImplement('MertBag\DomainMigrator\Migration\Risks\RiskDetector');
+
+arch('fixers are final and implement the fixer contract')
+    ->expect('MertBag\DomainMigrator\Migration\Prepare\Fixers')
+    ->classes()
+    ->toBeFinal()
+    ->toImplement('MertBag\DomainMigrator\Migration\Prepare\Fixer');
