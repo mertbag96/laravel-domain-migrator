@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-02
+
+**`domain:prepare` fixes breaking risks before the move** ([#26](https://github.com/mertbag96/laravel-domain-migrator/pull/26)): model factories, database notification types ([#27](https://github.com/mertbag96/laravel-domain-migrator/pull/27)), broadcast names ([#28](https://github.com/mertbag96/laravel-domain-migrator/pull/28)), policies ([#29](https://github.com/mertbag96/laravel-domain-migrator/pull/29)), listener and command discovery ([#30](https://github.com/mertbag96/laravel-domain-migrator/pull/30)) and polymorphic types ([#31](https://github.com/mertbag96/laravel-domain-migrator/pull/31)). It supports `--dry-run` and writes a backup that `domain:rollback` restores.
+
 ### Added
 
 - `domain:prepare {Domain}` fixes breaking risks in place before `domain:move`, without moving anything. For now it links each moving model and its factory by class: the model gets `#[UseFactory(PostFactory::class)]` and the factory gets `protected $model = Post::class;`, with the imports they need in sorted order. It fixes exactly the items of the plan's "Model factories" risk, so the risk is gone from `domain:plan` afterwards. `--dry-run` lists the fixes without writing, and a real run writes a backup that `domain:rollback` restores (`--no-backup` skips it).
@@ -227,7 +231,8 @@ First public release.
 - Coupling metrics per class (dependents, dependencies, instability) and a ranked list of hot spots.
 - Unparsable files are reported instead of aborting the analysis.
 
-[Unreleased]: https://github.com/mertbag96/laravel-domain-migrator/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/mertbag96/laravel-domain-migrator/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/mertbag96/laravel-domain-migrator/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/mertbag96/laravel-domain-migrator/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/mertbag96/laravel-domain-migrator/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/mertbag96/laravel-domain-migrator/compare/v0.5.0...v0.6.0
