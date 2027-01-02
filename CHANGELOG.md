@@ -12,9 +12,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `domain:prepare` pins database notification types: a moving notification sent through the database channel gets a `databaseType()` that returns its current class name, so notifications already stored in `notifications.type` keep matching after the move. It fixes the plan's "Database notifications" risk.
 - `domain:prepare` pins broadcast names: a moving event that implements `ShouldBroadcast` or `ShouldBroadcastNow` gets a `broadcastAs()` that returns its current class name, so Echo listeners for that name keep receiving it after the move. It fixes the plan's "Broadcast event names" risk.
 - `domain:prepare` registers policies that Gate would no longer guess after the move, with `Gate::policy(Post::class, PostPolicy::class);` in `AppServiceProvider::boot()`. It works on every supported Laravel version (`#[UsePolicy]` needs Laravel 12.18) and fixes the plan's "Policy discovery" risk.
+- `domain:prepare` registers the new directories of moving listeners and commands in `bootstrap/app.php`, in `->withEvents(discover: [...])` (keeping `app/Listeners`) and `->withCommands([...])`. It fixes the plan's "Listener discovery" and "Command discovery" risks. Apps with an `EventServiceProvider` or a console `Kernel` get a note to register them by hand.
 
 ### Fixed
 
+- `domain:plan` reported listeners and commands as no longer discovered even when their new directory was already listed in `->withEvents(discover: [...])` or `->withCommands([...])` in `bootstrap/app.php`. Those directories now count, including `base_path()` and `app_path()` forms.
 - `domain:move` rewrote class names in the strings returned by `databaseType()` and `broadcastAs()`, which undid the fix the plan suggests for database notifications and broadcast names. Strings inside those methods are now kept, and `domain:plan` and `--verify` no longer report them as references.
 - Two backups written in the same second for the same domain, such as a `domain:prepare` followed at once by a `domain:move`, shared one backup directory, so the second overwrote the first's manifest, and `domain:rollback` could not tell which was the latest. Each backup now gets its own id, with `-2`, `-3` and so on added when needed, and records its time to the microsecond.
 

@@ -8,9 +8,9 @@ use MertBag\DomainMigrator\Data\ClassMove;
 use MertBag\DomainMigrator\Data\MigrationRisk;
 use MertBag\DomainMigrator\Data\PlanContext;
 use MertBag\DomainMigrator\Data\RiskItem;
-use MertBag\DomainMigrator\Enums\ClassKind;
 use MertBag\DomainMigrator\Enums\RiskLevel;
 use MertBag\DomainMigrator\Enums\RiskType;
+use MertBag\DomainMigrator\Migration\Laravel\FrameworkDiscovery;
 
 /**
  * Classes that Laravel or a package finds by directory or namespace rather than by registration.
@@ -26,10 +26,14 @@ final readonly class DiscoveryDetector implements RiskDetector
         'Laravel\\Nova\\Resource' => 'is registered by Nova from app/Nova',
     ];
 
+    public function __construct(
+        private FrameworkDiscovery $discovery,
+    ) {}
+
     public function detect(PlanContext $context): array
     {
-        $listeners = $this->frameworkDiscovered($context, ClassKind::Listener, 'app/Listeners/', ['app/Providers/', 'bootstrap/']);
-        $commands = $this->frameworkDiscovered($context, ClassKind::Command, 'app/Console/Commands/', ['app/Providers/', 'bootstrap/', 'app/Console/Kernel.php']);
+        $listeners = $this->discovery->listeners($context);
+        $commands = $this->discovery->commands($context);
 
         return array_values(array_filter([
             $this->risk(
@@ -54,20 +58,6 @@ final readonly class DiscoveryDetector implements RiskDetector
     }
 
     /**
-     * @param  list<string>  $registrationPaths
-     * @return list<ClassMove>
-     */
-    private function frameworkDiscovered(PlanContext $context, ClassKind $kind, string $directory, array $registrationPaths): array
-    {
-        return array_values(array_filter(
-            $context->moves,
-            fn (ClassMove $move): bool => $move->kind === $kind
-                && str_starts_with($move->file, $directory)
-                && ! $context->isReferencedFrom($move->class, $registrationPaths),
-        ));
-    }
-
-    /**
      * @param  list<ClassMove>  $moves
      * @return list<RiskItem>
      */
@@ -81,7 +71,7 @@ final readonly class DiscoveryDetector implements RiskDetector
      */
     private function listenerFix(PlanContext $context, array $moves): string
     {
-        $directory = $this->targetDirectory($moves);
+        $directory = $this->discovery->targetDirectory($moves);
 
         if (is_file($context->basePath.'/app/Providers/EventServiceProvider.php')) {
             return "Add base_path('{$directory}') to discoverEventsWithin() in app/Providers/EventServiceProvider.php, or register the listeners with Event::listen().";
@@ -95,37 +85,13 @@ final readonly class DiscoveryDetector implements RiskDetector
      */
     private function commandFix(PlanContext $context, array $moves): string
     {
-        $directory = $this->targetDirectory($moves);
+        $directory = $this->discovery->targetDirectory($moves);
 
         if (is_file($context->basePath.'/app/Console/Kernel.php')) {
             return "Add \$this->load(base_path('{$directory}')); to commands() in app/Console/Kernel.php.";
         }
 
         return "Add __DIR__.'/../{$directory}' to ->withCommands([...]) in bootstrap/app.php.";
-    }
-
-    /**
-     * The deepest directory that contains every target file; Laravel searches it recursively.
-     *
-     * @param  list<ClassMove>  $moves
-     */
-    private function targetDirectory(array $moves): string
-    {
-        $common = null;
-
-        foreach ($moves as $move) {
-            $segments = explode('/', dirname($move->targetFile));
-            $common ??= $segments;
-            $length = 0;
-
-            while ($length < min(count($common), count($segments)) && $common[$length] === $segments[$length]) {
-                $length++;
-            }
-
-            $common = array_slice($common, 0, $length);
-        }
-
-        return implode('/', $common ?? []);
     }
 
     /**
