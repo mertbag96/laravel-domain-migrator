@@ -307,9 +307,9 @@ php artisan domain:move Posts             # move it
 php artisan domain:move Posts --verify    # move it, then check the result
 ```
 
-It moves each class file to its planned path, rewrites the `namespace` line, updates `use` imports and fully qualified names, updates class names in strings, Blade views and JSON or YAML files, and updates the domain map. A class that was reached through its old namespace without an import gets an import. The move stops when the plan has a blocker; `--force` moves anyway when the plan only has breaking risks. Review the plan first, then run `composer dump-autoload` and your tests.
+It moves each class file to its planned path, rewrites the `namespace` line, updates `use` imports (grouped ones too) and fully qualified names, updates class names in the types of `@var`, `@param`, `@return` and `@see` docblock tags, updates class names in strings, Blade views and JSON or YAML files, and updates the domain map. A class that was reached through its old namespace without an import gets an import. A grouped import such as `use App\Models\{Post, User};` is split: `use App\Models\User;` stays and the moved class gets its own `use` line. A docblock name that would no longer resolve is written fully qualified, so docblocks never add imports. The move stops when the plan has a blocker; `--force` moves anyway when the plan only has breaking risks. Review the plan first, then run `composer dump-autoload` and your tests.
 
-`--verify` runs after a real move: the old files must be gone, every PHP file the move wrote must still parse, the moved classes must now be part of the domain, planning the domain again must find nothing left to move, and no file in `reference_paths` may still refer to an old class name (grouped imports, for example). This scans the project a second time, so it adds to the run time on large apps. When something is off, the command lists the problems and exits with code `1` (`2` when the map or config is invalid). The move stays in place, so fix it by hand or restore with `domain:rollback`. It does nothing on `--dry-run`.
+`--verify` runs after a real move: the old files must be gone, every PHP file the move wrote must still parse, the moved classes must now be part of the domain, planning the domain again must find nothing left to move, and no file in `reference_paths` may still refer to an old class name in code, docblock types or strings. This scans the project a second time, so it adds to the run time on large apps. When something is off, the command lists the problems and exits with code `1` (`2` when the map or config is invalid). The move stays in place, so fix it by hand or restore with `domain:rollback`. It does nothing on `--dry-run`.
 
 > **Before you run a real move**
 >
@@ -318,7 +318,7 @@ It moves each class file to its planned path, rewrites the `namespace` line, upd
 > 3. Work on a **git branch**. A **backup** is written by default; undo with **`domain:rollback`** if needed (add **`.domain-migrator/`** to `.gitignore`).
 > 4. Treat **`domain:plan` breaking risks** as still yours: morph types, queued payloads, notifications, discovery, and the rest are **not** auto-fixed. Use **`--force`** only when you know how you will handle them before deploy.
 
-Not rewritten, and listed afterwards: grouped imports (`use App\Models\{A, B}`) and class names in comments.
+Not rewritten: class names in ordinary comments and descriptions, and in other docblock tags such as `@throws`, `@property` and `@method`. Search for the old names after the move.
 
 ```bash
 php artisan domain:rollback --list          # backups from domain:move
