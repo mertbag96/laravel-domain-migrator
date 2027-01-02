@@ -10,7 +10,7 @@ Move a growing Laravel MVC app toward a modular, domain-oriented structure — s
 Run one command to see how your code clusters into domains, which domain to extract first, and what would break if you moved it today:
 
 ```bash
-composer require --dev mertbag96/laravel-domain-migrator:^0.7.0
+composer require --dev mertbag96/laravel-domain-migrator:^0.8.0
 php artisan domain:analyze --format=html
 ```
 
@@ -422,7 +422,8 @@ Classes are grouped with the [Louvain community detection algorithm](https://arx
 | 0.5.0 | `domain:move` (early): file moves and reference rewrites; plan gates blockers and breaking risks | Done |
 | 0.6.0 | `domain:rollback` and on-disk move backups (default before each move) | Done |
 | 0.7.0 | `domain:move --verify`, Laravel Boost resources for AI agents, JSON output reference, Windows absolute paths | Done |
-| 0.8–1.0 | Grouped imports and comments, Laravel-aware fixes for plan breaking risks | Next |
+| 0.8.0 | `domain:move` rewrites grouped imports and docblock types; Windows CI and a fix for Windows and linked project paths | Done |
+| 0.9–1.0 | Laravel-aware fixes for plan breaking risks (`domain:prepare`) | Next |
 
 ## Testing
 
