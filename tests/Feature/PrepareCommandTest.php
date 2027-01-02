@@ -68,7 +68,7 @@ it('lists the factory fixes on a dry run without changing anything', function ()
 
     expect($exitCode)->toBe(0)
         ->and($output)->toContain(
-            'Posts: 6 fixes would be made',
+            'Posts: 7 fixes would be made',
             'app/Models/Post.php: add #[UseFactory(PostFactory::class)] to Post',
             'database/factories/PostFactory.php: add protected $model = Post::class; to PostFactory',
             'Dry run: nothing was changed.',
@@ -85,7 +85,7 @@ it('links the model and its factory by class and writes a backup', function (): 
     $factory = (string) file_get_contents($this->project.'/database/factories/PostFactory.php');
 
     expect($exitCode)->toBe(0)
-        ->and($output)->toContain('Posts: 6 fixes made', 'Rollback: php artisan domain:rollback')
+        ->and($output)->toContain('Posts: 7 fixes made', 'Rollback: php artisan domain:rollback')
         ->and($model)->toContain(
             "use Database\\Factories\\PostFactory;\nuse Illuminate\\Database\\Eloquent\\Attributes\\UseFactory;\nuse Illuminate\\Database\\Eloquent\\Factories\\HasFactory;",
             "#[UseFactory(PostFactory::class)]\nclass Post extends Model",
@@ -165,7 +165,7 @@ it('only links the side that is missing', function (): void {
     [$exitCode, $output] = prepareOutput(['domain' => 'Posts', '--dry-run' => true]);
 
     expect($exitCode)->toBe(0)
-        ->and($output)->toContain('Posts: 5 fixes would be made', 'add #[UseFactory(PostFactory::class)] to Post')
+        ->and($output)->toContain('Posts: 6 fixes would be made', 'add #[UseFactory(PostFactory::class)] to Post')
         ->and($output)->not->toContain('protected $model');
 });
 
@@ -345,4 +345,39 @@ it('leaves an app with an EventServiceProvider and a console Kernel to be regist
         "app/Providers/EventServiceProvider.php: add base_path('app/Domain/Posts/Listeners') to discoverEventsWithin() by hand",
         "app/Console/Kernel.php: add base_path('app/Domain/Posts/Console/Commands') to commands() by hand",
     )->and($output)->not->toContain('bootstrap/app.php: add');
+});
+
+it('maps moving models under their current class names, and domain:move keeps the aliases', function (): void {
+    [$exitCode, $output] = prepareOutput(['domain' => 'Posts']);
+    $provider = (string) file_get_contents($this->project.'/app/Providers/AppServiceProvider.php');
+
+    Artisan::call('domain:plan', ['domain' => 'Posts', '--map' => $this->mapPath]);
+    $plan = Artisan::output();
+
+    Artisan::call('domain:move', ['domain' => 'Posts', '--map' => $this->mapPath, '--force' => true, '--verify' => true]);
+    $verify = Artisan::output();
+
+    expect($exitCode)->toBe(0)
+        ->and($output)->toContain('app/Providers/AppServiceProvider.php: map Post under its current class name in AppServiceProvider::boot()')
+        ->and($provider)->toContain(<<<'PHP'
+                public function boot(): void
+                {
+                    Relation::morphMap([
+                        'App\Models\Post' => Post::class,
+                    ]);
+                }
+            PHP, 'use App\Models\Post;', 'use Illuminate\Database\Eloquent\Relations\Relation;')
+        ->and($plan)->not->toContain('Polymorphic types')
+        ->and($plan)->not->toContain('AppServiceProvider.php:')
+        ->and((string) file_get_contents($this->project.'/app/Providers/AppServiceProvider.php'))->toContain('use App\Domain\Posts\Models\Post;', "'App\Models\Post' => Post::class,")
+        ->and($verify)->toContain('AppServiceProvider.php')
+        ->and($verify)->not->toContain('still refers to');
+});
+
+it('leaves the morph map to be added by hand without an AppServiceProvider', function (): void {
+    unlink($this->project.'/app/Providers/AppServiceProvider.php');
+
+    [, $output] = prepareOutput(['domain' => 'Posts', '--dry-run' => true]);
+
+    expect($output)->toContain("app/Models/Post.php: add Relation::morphMap(['App\\Models\\Post' => Post::class]); to a service provider by hand");
 });

@@ -44,6 +44,9 @@ final class ProjectVisitor extends NodeVisitorAbstract
     /** How many databaseType() or broadcastAs() methods the current node is inside. */
     private int $pinned = 0;
 
+    /** @var array<int, true> Morph map aliases, by object id. */
+    private array $pinnedStrings = [];
+
     /**
      * @param  array<string, true>  $moved  The moved class names, as keys.
      */
@@ -59,13 +62,17 @@ final class ProjectVisitor extends NodeVisitorAbstract
             $this->pinned++;
         }
 
+        foreach (PinnedNames::morphMapKeys($node) as $key) {
+            $this->pinnedStrings[spl_object_id($key)] = true;
+        }
+
         if ($node instanceof Stmt\Use_ || $node instanceof Stmt\GroupUse) {
             $this->collectImports($node);
         } elseif ($node instanceof Stmt\ClassLike && $node->namespacedName !== null) {
             $this->enterClassLike($node);
         } elseif ($node instanceof Name\FullyQualified) {
             $this->reference($node->toString(), $node->getStartLine(), ReferenceKind::Code);
-        } elseif ($node instanceof Scalar\String_ && $this->pinned === 0) {
+        } elseif ($node instanceof Scalar\String_ && $this->pinned === 0 && ! isset($this->pinnedStrings[spl_object_id($node)])) {
             foreach ($this->matcher->match($node->value) as $class) {
                 $this->reference($class, $node->getStartLine(), ReferenceKind::String);
             }
