@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MertBag\DomainMigrator\Migration\Move;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use MertBag\DomainMigrator\Data\MoveOptions;
 use MertBag\DomainMigrator\Data\MoveSnapshotManifest;
 use MertBag\DomainMigrator\Exceptions\MoveRollbackException;
@@ -32,7 +34,7 @@ final class MoveSnapshotStore
         array $originals,
     ): MoveSnapshotManifest {
         $basePath = $this->normalizeBase($basePath);
-        $id = $this->newId($domain);
+        $id = $this->newId($basePath, $options, $domain);
         $directory = $this->snapshotDirectory($basePath, $options, $id);
         $filesDirectory = $directory.'/files';
 
@@ -61,7 +63,7 @@ final class MoveSnapshotStore
             schema: self::SCHEMA,
             id: $id,
             domain: $domain,
-            createdAt: gmdate('c'),
+            createdAt: (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.uP'),
             basePath: $basePath,
             mapPath: $mapRelative,
             moved: $moved,
@@ -100,7 +102,8 @@ final class MoveSnapshotStore
             }
         }
 
-        usort($manifests, fn (MoveSnapshotManifest $a, MoveSnapshotManifest $b): int => strcmp($b->createdAt, $a->createdAt));
+        // Newest first. Backups record microseconds, so two written in the same second keep their order.
+        usort($manifests, fn (MoveSnapshotManifest $a, MoveSnapshotManifest $b): int => [$b->createdAt, $b->id] <=> [$a->createdAt, $a->id]);
 
         return $manifests;
     }
@@ -139,11 +142,20 @@ final class MoveSnapshotStore
         return (string) file_get_contents($path);
     }
 
-    private function newId(string $domain): string
+    /**
+     * A new id, with -2, -3 and so on when a backup was already written in the same second.
+     */
+    private function newId(string $basePath, MoveOptions $options, string $domain): string
     {
         $slug = strtolower(preg_replace('/[^A-Za-z0-9]+/', '-', $domain) ?? 'domain');
+        $id = gmdate('Y-m-d\THis\Z').'-'.trim($slug, '-');
+        $candidate = $id;
 
-        return gmdate('Y-m-d\THis\Z').'-'.trim($slug, '-');
+        for ($suffix = 2; file_exists($this->snapshotDirectory($basePath, $options, $candidate)); $suffix++) {
+            $candidate = "{$id}-{$suffix}";
+        }
+
+        return $candidate;
     }
 
     private function normalizeBase(string $basePath): string
