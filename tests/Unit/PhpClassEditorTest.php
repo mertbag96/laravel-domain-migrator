@@ -136,3 +136,30 @@ it('appends a member after the last one, indenting each of its lines', function 
         }
         PHP);
 });
+
+it('adds a statement after the last one of a method', function (): void {
+    $code = (new PhpClassEditor)->addStatement(<<<'PHP'
+        <?php
+
+        class AppServiceProvider
+        {
+            public function boot(): void
+            {
+                Model::shouldBeStrict();
+                // Policies
+            }
+        }
+        PHP, 'AppServiceProvider', 'boot', 'Gate::policy(Post::class, PostPolicy::class);');
+
+    expect($code)->toContain("        Model::shouldBeStrict();\n        // Policies\n        Gate::policy(Post::class, PostPolicy::class);\n    }");
+});
+
+it('adds a statement to an empty method', function (): void {
+    $code = (new PhpClassEditor)->addStatement("<?php\n\nclass AppServiceProvider\n{\n    public function boot(): void\n    {\n    }\n}\n", 'AppServiceProvider', 'boot', 'Gate::policy(A::class, B::class);');
+
+    expect($code)->toBe("<?php\n\nclass AppServiceProvider\n{\n    public function boot(): void\n    {\n        Gate::policy(A::class, B::class);\n    }\n}\n");
+});
+
+it('returns null when the method is missing', function (): void {
+    expect((new PhpClassEditor)->addStatement("<?php\n\nclass AppServiceProvider\n{\n}\n", 'AppServiceProvider', 'boot', 'x();'))->toBeNull();
+});

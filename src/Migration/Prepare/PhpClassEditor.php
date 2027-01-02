@@ -164,6 +164,54 @@ final readonly class PhpClassEditor
     }
 
     /**
+     * Adds a statement as the last one of a method body. A body that holds only a `//` placeholder loses it.
+     * Returns null when the class or the method is not in the code.
+     *
+     * @throws Error When the code cannot be parsed.
+     */
+    public function addStatement(string $code, string $class, string $method, string $statement): ?string
+    {
+        $node = $this->class($this->parse($code), $class);
+        $function = $node?->getMethod($method);
+
+        if ($function === null || $function->stmts === null) {
+            return null;
+        }
+
+        $eol = $this->eol($code);
+        $stmts = $function->stmts;
+        $only = count($stmts) === 1 ? $stmts[0] : null;
+
+        if ($only instanceof Stmt\Nop && count($only->getComments()) === 1 && trim($only->getComments()[0]->getText()) === '//') {
+            $comment = $only->getComments()[0];
+            $start = $comment->getStartFilePos();
+
+            return substr($code, 0, $start).$statement.substr($code, $comment->getEndFilePos() + 1);
+        }
+
+        if ($stmts === []) {
+            $brace = strpos($code, '{', ($function->returnType ?? $function->name)->getEndFilePos() + 1);
+
+            if ($brace === false) {
+                return null;
+            }
+
+            $indent = ($this->indentAt($code, $function->getStartFilePos()) ?? '    ').'    ';
+
+            return substr($code, 0, $brace + 1).$eol.$indent.$statement.substr($code, $brace + 1);
+        }
+
+        $first = $stmts[0];
+        $comments = $first->getComments();
+        $indent = $this->indentAt($code, $comments === [] ? $first->getStartFilePos() : $comments[0]->getStartFilePos()) ?? '        ';
+        $last = $stmts[count($stmts) - 1];
+        $lastComments = $last->getComments();
+        $end = ($last instanceof Stmt\Nop && $lastComments !== [] ? $lastComments[count($lastComments) - 1]->getEndFilePos() : $last->getEndFilePos()) + 1;
+
+        return substr($code, 0, $end).$eol.$indent.$statement.substr($code, $end);
+    }
+
+    /**
      * @return array<Node>
      *
      * @throws Error
