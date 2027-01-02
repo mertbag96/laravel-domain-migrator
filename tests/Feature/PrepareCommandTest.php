@@ -4,8 +4,29 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Artisan;
 
+const BLOG_BOOTSTRAP = <<<'PHP'
+    <?php
+
+    use Illuminate\Foundation\Application;
+    use Illuminate\Foundation\Configuration\Exceptions;
+    use Illuminate\Foundation\Configuration\Middleware;
+
+    return Application::configure(basePath: dirname(__DIR__))
+        ->withRouting(
+            web: __DIR__.'/../routes/web.php',
+            health: '/up',
+        )
+        ->withMiddleware(function (Middleware $middleware): void {
+            //
+        })
+        ->withExceptions(function (Exceptions $exceptions): void {
+            //
+        })->create();
+
+    PHP;
+
 beforeEach(function (): void {
-    $this->project = blogCopy();
+    $this->project = blogCopy(['bootstrap/app.php' => BLOG_BOOTSTRAP]);
 
     config([
         'domain-migrator.base_path' => $this->project,
@@ -47,7 +68,7 @@ it('lists the factory fixes on a dry run without changing anything', function ()
 
     expect($exitCode)->toBe(0)
         ->and($output)->toContain(
-            'Posts: 4 fixes would be made',
+            'Posts: 6 fixes would be made',
             'app/Models/Post.php: add #[UseFactory(PostFactory::class)] to Post',
             'database/factories/PostFactory.php: add protected $model = Post::class; to PostFactory',
             'Dry run: nothing was changed.',
@@ -64,7 +85,7 @@ it('links the model and its factory by class and writes a backup', function (): 
     $factory = (string) file_get_contents($this->project.'/database/factories/PostFactory.php');
 
     expect($exitCode)->toBe(0)
-        ->and($output)->toContain('Posts: 4 fixes made', 'Rollback: php artisan domain:rollback')
+        ->and($output)->toContain('Posts: 6 fixes made', 'Rollback: php artisan domain:rollback')
         ->and($model)->toContain(
             "use Database\\Factories\\PostFactory;\nuse Illuminate\\Database\\Eloquent\\Attributes\\UseFactory;\nuse Illuminate\\Database\\Eloquent\\Factories\\HasFactory;",
             "#[UseFactory(PostFactory::class)]\nclass Post extends Model",
@@ -144,7 +165,7 @@ it('only links the side that is missing', function (): void {
     [$exitCode, $output] = prepareOutput(['domain' => 'Posts', '--dry-run' => true]);
 
     expect($exitCode)->toBe(0)
-        ->and($output)->toContain('Posts: 3 fixes would be made', 'add #[UseFactory(PostFactory::class)] to Post')
+        ->and($output)->toContain('Posts: 5 fixes would be made', 'add #[UseFactory(PostFactory::class)] to Post')
         ->and($output)->not->toContain('protected $model');
 });
 
@@ -268,4 +289,60 @@ it('lists a policy it cannot register by hand when there is no AppServiceProvide
     expect($exitCode)->toBe(0)
         ->and($output)->toContain('Needs a look by hand', 'app/Models/Post.php: register Gate::policy(Post::class, PostPolicy::class); in a service provider by hand', 'Nothing was changed.')
         ->and($this->project.'/.domain-migrator/backups')->not->toBeDirectory();
+});
+
+it('registers the new listener and command directories in bootstrap/app.php', function (): void {
+    [$exitCode, $output] = prepareOutput(['domain' => 'Posts']);
+    $bootstrap = (string) file_get_contents($this->project.'/bootstrap/app.php');
+
+    Artisan::call('domain:plan', ['domain' => 'Posts', '--map' => $this->mapPath]);
+    $plan = Artisan::output();
+
+    expect($exitCode)->toBe(0)
+        ->and($output)->toContain(
+            "bootstrap/app.php: add __DIR__.'/../app/Domain/Posts/Listeners' to ->withEvents(discover: [...])",
+            "bootstrap/app.php: add __DIR__.'/../app/Domain/Posts/Console/Commands' to ->withCommands([...])",
+        )
+        ->and($bootstrap)->toContain(<<<'PHP'
+                ->withExceptions(function (Exceptions $exceptions): void {
+                    //
+                })
+                ->withEvents(discover: [
+                    __DIR__.'/../app/Listeners',
+                    __DIR__.'/../app/Domain/Posts/Listeners',
+                ])
+                ->withCommands([
+                    __DIR__.'/../app/Domain/Posts/Console/Commands',
+                ])
+                ->create();
+            PHP)
+        ->and($plan)->not->toContain('Listener discovery')
+        ->and($plan)->not->toContain('Command discovery');
+});
+
+it('adds to a discovery list bootstrap/app.php already has', function (): void {
+    file_put_contents($this->project.'/bootstrap/app.php', str_replace(
+        '    ->withExceptions(',
+        "    ->withEvents(discover: [__DIR__.'/../app/Listeners'])\n    ->withCommands([\n        __DIR__.'/../app/Console/Commands',\n    ])\n    ->withExceptions(",
+        BLOG_BOOTSTRAP,
+    ));
+
+    prepareOutput(['domain' => 'Posts']);
+
+    expect((string) file_get_contents($this->project.'/bootstrap/app.php'))->toContain(
+        "->withEvents(discover: [__DIR__.'/../app/Listeners', __DIR__.'/../app/Domain/Posts/Listeners'])",
+        "->withCommands([\n        __DIR__.'/../app/Console/Commands',\n        __DIR__.'/../app/Domain/Posts/Console/Commands',\n    ])",
+    );
+});
+
+it('leaves an app with an EventServiceProvider and a console Kernel to be registered by hand', function (): void {
+    file_put_contents($this->project.'/app/Providers/EventServiceProvider.php', "<?php\n\nnamespace App\\Providers;\n\nclass EventServiceProvider {}\n");
+    file_put_contents($this->project.'/app/Console/Kernel.php', "<?php\n\nnamespace App\\Console;\n\nclass Kernel {}\n");
+
+    [, $output] = prepareOutput(['domain' => 'Posts', '--dry-run' => true]);
+
+    expect($output)->toContain(
+        "app/Providers/EventServiceProvider.php: add base_path('app/Domain/Posts/Listeners') to discoverEventsWithin() by hand",
+        "app/Console/Kernel.php: add base_path('app/Domain/Posts/Console/Commands') to commands() by hand",
+    )->and($output)->not->toContain('bootstrap/app.php: add');
 });
