@@ -7,15 +7,19 @@ namespace MertBag\DomainMigrator;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use MertBag\DomainMigrator\Actions\PlanMigrationAction;
+use MertBag\DomainMigrator\Actions\PrepareDomainAction;
 use MertBag\DomainMigrator\Commands\AnalyzeCommand;
 use MertBag\DomainMigrator\Commands\CheckCommand;
 use MertBag\DomainMigrator\Commands\MoveCommand;
 use MertBag\DomainMigrator\Commands\PlanCommand;
+use MertBag\DomainMigrator\Commands\PrepareCommand;
 use MertBag\DomainMigrator\Commands\RollbackCommand;
 use MertBag\DomainMigrator\Data\AnalysisOptions;
 use MertBag\DomainMigrator\Data\BoundaryOptions;
 use MertBag\DomainMigrator\Data\MigrationOptions;
 use MertBag\DomainMigrator\Data\MoveOptions;
+use MertBag\DomainMigrator\Migration\Prepare\Fixer;
+use MertBag\DomainMigrator\Migration\Prepare\Fixers\FactoryFixer;
 use MertBag\DomainMigrator\Migration\Risks\BroadcastNameDetector;
 use MertBag\DomainMigrator\Migration\Risks\ConflictDetector;
 use MertBag\DomainMigrator\Migration\Risks\DatabaseNotificationDetector;
@@ -44,12 +48,17 @@ final class DomainMigratorServiceProvider extends PackageServiceProvider
         StringReferenceDetector::class,
     ];
 
+    /** @var list<class-string<Fixer>> */
+    private const array FIXERS = [
+        FactoryFixer::class,
+    ];
+
     public function configurePackage(Package $package): void
     {
         $package
             ->name('domain-migrator')
             ->hasConfigFile()
-            ->hasCommands([AnalyzeCommand::class, CheckCommand::class, MoveCommand::class, PlanCommand::class, RollbackCommand::class]);
+            ->hasCommands([AnalyzeCommand::class, CheckCommand::class, MoveCommand::class, PlanCommand::class, PrepareCommand::class, RollbackCommand::class]);
     }
 
     public function packageRegistered(): void
@@ -75,5 +84,9 @@ final class DomainMigratorServiceProvider extends PackageServiceProvider
         $this->app->when(PlanMigrationAction::class)
             ->needs(RiskDetector::class)
             ->give(static fn (Application $app): array => array_map($app->make(...), self::RISK_DETECTORS));
+
+        $this->app->when(PrepareDomainAction::class)
+            ->needs(Fixer::class)
+            ->give(static fn (Application $app): array => array_map($app->make(...), self::FIXERS));
     }
 }

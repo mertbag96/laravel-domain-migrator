@@ -74,6 +74,16 @@ final readonly class PlanMigrationAction
     }
 
     /**
+     * What the risk detectors see for one domain, for callers that act on it, such as domain:prepare.
+     *
+     * @throws InvalidMigrationPlanException
+     */
+    public function contextWithScan(ScanResult $scan, string $basePath, MigrationOptions $migration, BoundaryMap $map, string $domain): PlanContext
+    {
+        return $this->contexts([$this->domain($map, $domain)], $scan, $basePath, $migration, $map)[0]['context'];
+    }
+
+    /**
      * @param  non-empty-list<DomainDefinition>  $definitions
      * @return non-empty-list<MigrationPlan>
      *
@@ -81,25 +91,42 @@ final readonly class PlanMigrationAction
      */
     private function plan(array $definitions, ScanResult $scan, string $basePath, MigrationOptions $migration, BoundaryMap $map): array
     {
+        return array_map(fn (array $planned): MigrationPlan => new MigrationPlan(
+            domain: $planned['context']->domain,
+            namespace: $planned['namespace'],
+            moves: array_values($planned['context']->moves),
+            inPlace: $planned['inPlace'],
+            references: $this->sortedReferences($planned['context']->project->references),
+            risks: $this->risks($planned['context']),
+            skippedFiles: $this->skippedFiles([...$scan->skippedFiles, ...$planned['skippedFiles']]),
+        ), $this->contexts($definitions, $scan, $basePath, $migration, $map));
+    }
+
+    /**
+     * @param  non-empty-list<DomainDefinition>  $definitions
+     * @return non-empty-list<array{context: PlanContext, namespace: string, inPlace: list<string>, skippedFiles: list<SkippedFile>}>
+     */
+    private function contexts(array $definitions, ScanResult $scan, string $basePath, MigrationOptions $migration, BoundaryMap $map): array
+    {
         $roots = $this->psr4->read($basePath);
         $targets = array_map(fn (DomainDefinition $definition): array => $this->targetsOf($definition, $scan, $migration, $map, $roots), $definitions);
         $moved = array_merge([], ...array_map(fn (array $target): array => array_keys($target['moves']), $targets));
         $project = $this->projectScanner->scan($basePath, $migration->referencePaths, $moved);
 
-        return array_map(function (DomainDefinition $definition, array $target) use ($scan, $basePath, $roots, $project, $definitions): MigrationPlan {
-            $domainProject = count($definitions) === 1 ? $project : $project->withReferencesTo(array_keys($target['moves']));
-            $context = new PlanContext($definition->name, $basePath, $target['moves'], $target['unresolved'], $roots, $scan->graph, $domainProject);
-
-            return new MigrationPlan(
-                domain: $definition->name,
-                namespace: $target['namespace'],
-                moves: array_values($target['moves']),
-                inPlace: $target['inPlace'],
-                references: $this->sortedReferences($domainProject->references),
-                risks: $this->risks($context),
-                skippedFiles: $this->skippedFiles([...$scan->skippedFiles, ...$project->skippedFiles]),
-            );
-        }, $definitions, $targets);
+        return array_map(fn (DomainDefinition $definition, array $target): array => [
+            'context' => new PlanContext(
+                $definition->name,
+                $basePath,
+                $target['moves'],
+                $target['unresolved'],
+                $roots,
+                $scan->graph,
+                count($definitions) === 1 ? $project : $project->withReferencesTo(array_keys($target['moves'])),
+            ),
+            'namespace' => $target['namespace'],
+            'inPlace' => $target['inPlace'],
+            'skippedFiles' => $project->skippedFiles,
+        ], $definitions, $targets);
     }
 
     /**

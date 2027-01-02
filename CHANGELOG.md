@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `domain:prepare {Domain}` fixes breaking risks in place before `domain:move`, without moving anything. For now it links each moving model and its factory by class: the model gets `#[UseFactory(PostFactory::class)]` and the factory gets `protected $model = Post::class;`, with the imports they need in sorted order. It fixes exactly the items of the plan's "Model factories" risk, so the risk is gone from `domain:plan` afterwards. `--dry-run` lists the fixes without writing, and a real run writes a backup that `domain:rollback` restores (`--no-backup` skips it).
+
+### Fixed
+
+- Two backups written in the same second for the same domain, such as a `domain:prepare` followed at once by a `domain:move`, shared one backup directory, so the second overwrote the first's manifest, and `domain:rollback` could not tell which was the latest. Each backup now gets its own id, with `-2`, `-3` and so on added when needed, and records its time to the microsecond.
+
 ## [0.8.0] - 2027-01-02
 
 **`domain:move` rewrites grouped imports and docblock types** ([#24](https://github.com/mertbag96/laravel-domain-migrator/pull/24)), and a fix for `domain:move` on Windows and linked project paths, now covered by Windows CI ([#23](https://github.com/mertbag96/laravel-domain-migrator/pull/23)).
